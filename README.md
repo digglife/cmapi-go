@@ -1,0 +1,175 @@
+# cmpapi
+
+Classmethod Members API (CMAPI v2) の Go クライアントライブラリです。
+Go **1.24 以上**が必要です。公式 SDK ではありません。
+
+- Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
+- `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
+- JSONレスポンスの型付きデコード、PDF・CSV・ZIPのストリーミング
+- 非2xxレスポンスを `*cmpapi.HTTPError` として返却
+- 別オリジンへのリダイレクトを拒否してAPIキーの漏洩を防止
+- 外部API・実際のAPIキーを必要としないテスト
+
+## インストール
+
+プライベートリポジトリ: <https://github.com/digglife/go-cmapi>
+モジュールパスは `github.com/digglife/go-cmapi`、パッケージ名は `cmpapi` です。
+リポジトリへのアクセス権とGitHubのGit認証を設定した上で実行してください。
+
+```sh
+GOPRIVATE='github.com/digglife/*' go get github.com/digglife/go-cmapi@main
+```
+
+既存の `GOPRIVATE` がある場合は上書きせず、対象パターンを追加してください。
+認証にはSSHキーやGitHub CLIのGit認証設定などを利用し、トークンをURLに埋め込まないでください。
+
+## 基本的な使い方
+
+```go
+import (
+    "context"
+    "fmt"
+    "os"
+
+    "github.com/digglife/go-cmapi"
+)
+
+func run(ctx context.Context) error {
+    client, err := cmpapi.NewClient(os.Getenv("CMAPI_API_KEY"))
+    if err != nil {
+        return err
+    }
+
+    response, err := client.GetMeWithResponse(ctx)
+    if err != nil {
+        return err
+    }
+    if response.JSON200 == nil {
+        return fmt.Errorf("unexpected CMAPI response: %s", response.Status())
+    }
+    fmt.Println(response.JSON200.UserId)
+    return nil
+}
+```
+
+APIキーは Classmethod ID ユーザーごとに発行され、そのユーザーの権限で
+動作します。権限のないAPIはエラーになります。Swagger UIのBasic認証用
+ユーザー名・パスワードはAPIキーの代わりにはなりません。本ライブラリには
+それらの認証情報を含めていません。APIキーをソースコードに埋め込まず、
+環境変数またはシークレット管理サービスから読み込んでください。
+
+## パラメータとページング
+
+```go
+page, size := "1", "50" // Swagger の page / size は string 型
+response, err := client.ListOrganizationsWithResponse(ctx, &api.ListOrganizationsParams{
+    Page: &page,
+    Size: &size,
+})
+if err != nil {
+    return err
+}
+if response.JSON200 == nil {
+    return fmt.Errorf("unexpected CMAPI response: %s", response.Status())
+}
+for _, organization := range response.JSON200.Content {
+    fmt.Println(organization.Id, organization.Name)
+}
+fmt.Println(response.JSON200.Page.TotalPages)
+```
+
+パラメータ・リクエストモデルは `github.com/digglife/go-cmapi/api` からインポートします。
+`nil` のオプションパラメータは送信されず、サーバーのデフォルトが適用されます。
+ページングは自動実行しません。Swaggerに記載されたページ番号は1から始まります。
+`Page.TotalPages` などを確認して次のページを取得してください。
+
+## エラー処理
+
+```go
+var apiErr *cmpapi.HTTPError
+if errors.As(err, &apiErr) {
+    switch apiErr.StatusCode {
+    case http.StatusUnauthorized, http.StatusForbidden:
+        // APIキーの有効性・発行ユーザーの権限を確認
+    case http.StatusTooManyRequests:
+        // 必要なら Header.Get("Retry-After") を参照
+    }
+    if apiErr.Problem != nil {
+        // Problem.Detail などを必要に応じて参照
+    }
+}
+```
+
+非2xxではレスポンスの代わりにエラーが返ります。エラーボディは最大64 KiB
+まで保持し、超過時は `Truncated` が `true` になります。JSON以外のエラーも
+`Body` に保持します。`Error()` はステータスのみを表示しますが、`Body`、
+`Header`、`Problem` には機密情報が含まれる可能性があるためログ出力に注意してください。
+通信エラーやキャンセルはラップされ、`errors.Is(err, context.Canceled)` などで確認できます。
+
+自動リトライは行いません。特に作成・更新操作の再送は重複処理になる可能性が
+あるため、アプリケーション側で再送の安全性を判断してください。
+
+## ダウンロード
+
+```go
+response, err := client.DownloadInvoice(ctx, organizationID, invoiceID)
+if err != nil {
+    return err
+}
+defer response.Body.Close()
+_, err = io.Copy(destination, response.Body)
+return err
+```
+
+`...WithResponse` はボディ全体をメモリに読み込み、自動的に閉じます。
+PDF・CSV・ZIPは返り値の `Body` で取得できます。大きなファイルでは上記の
+rawメソッドを使い、呼び出し側で必ず `Body.Close()` を実行してください。
+
+## HTTPクライアントの設定
+
+```go
+client, err := cmpapi.NewClient(apiKey,
+    cmpapi.WithHTTPClient(&http.Client{Timeout: 60 * time.Second}),
+    cmpapi.WithUserAgent("my-app/1.0"),
+)
+```
+
+指定したHTTPクライアントの設定はコピーされ、元の `CheckRedirect` は変更されません。
+Transportは共有されます。カスタムクライアントの `Timeout: 0` はタイムアウトなしです。
+実際のAPIキーはHTTPSで送信してください。`WithBaseURL` はローカルテスト等に利用できます。
+
+同一オリジンのリダイレクトにはAPIキーを引き継ぎます。別のホスト・ポート・スキームへは
+リダイレクトせず、`errors.Is(err, cmpapi.ErrUnsafeRedirect)` で判定できるエラーを返します。
+クライアントの生成済みインターフェースやTransport設定は使用開始後に変更しないでください。
+
+## APIカバレッジ
+
+組織、ユーザー、権限、プロジェクト、AWSアカウント、請求・利用費、Google Cloud請求、
+請求書、RI/SP期限イベント、招待、MCURエクスポート、通知、APIキー等を含みます。
+admin API は含めていません。仕様上OAuthが必要な操作がある場合、APIキーだけでは
+利用できない可能性があります。ライブラリは権限を追加・変更しません。
+
+生成済みAPIは `go doc github.com/digglife/go-cmapi/api.ClientWithResponsesInterface` で確認できます。
+必要なら `...WithBody` メソッドでモデル外のフィールドを送信できます。
+`api.NewClientWithResponses` を直接使う場合は認証・タイムアウト・リダイレクト対策が
+自動設定されず、非2xxもGoエラーにならないため、通常は `cmpapi.NewClient` を使用してください。
+
+## 仕様の更新と再生成
+
+最新仕様: <https://api.members.classmethod.net/v2/swagger-ui/index.html>
+
+1. Swaggerの認証情報を安全に用意し、regular API仕様を
+   `https://api.members.classmethod.net/v2/v3/api-docs/1-regular-api` から取得して
+   `api/openapi.json` を更新します。認証情報はコミットしないでください。
+2. `go generate ./...` を実行します（Python 3とGoが必要です）。
+3. 生成差分を確認し、`go test -race ./...` と `go vet ./...` を実行します。
+
+`api/openapi.json` は取得時のOpenAPI 3.1原本です。`api/generate.py` はnullableを
+OpenAPI 3.0表現へ正規化し、任意JSONを表す `JsonNode` を `json.RawMessage` に対応付けて、
+固定バージョンの `oapi-codegen v2.5.1` で生成します。モデルと操作レスポンスの名前衝突を
+避けるため、操作レスポンス型は `GetMeResult` のように `Result` 接尾辞を使います。
+生成済みファイルはコミットされるため、通常のビルドにPythonやコードジェネレーターは不要です。
+
+CMAPIは後方互換性のない変更・廃止があり、個別の変更通知はありません。
+同梱仕様はスナップショットであり、常に最新とは限りません。変更後は仕様を更新し、
+差分・互換性を確認してください。提供元は利用方法・実装レビュー等のサポートを提供しません。
