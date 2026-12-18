@@ -34,6 +34,21 @@ var ErrUnsafeRedirect = errors.New("cmpapi: refused cross-origin redirect")
 // Treat its embedded generated client configuration as immutable after creation.
 type Client struct {
 	*api.ClientWithResponses
+	doer *authenticatedDoer
+}
+
+// Do sends a custom request with API-key authentication, timeout, redirect
+// protection, and HTTPError handling. The URL must be absolute and on the
+// configured server's origin. The caller must close successful response bodies.
+// This supports new endpoints before regenerating the typed API client.
+func (c *Client) Do(req *http.Request) (*http.Response, error) {
+	if c == nil || c.doer == nil {
+		return nil, errors.New("cmpapi: client must be constructed with NewClient")
+	}
+	if req == nil || req.URL == nil {
+		return nil, errors.New("cmpapi: request and url must not be nil")
+	}
+	return c.doer.Do(req)
 }
 
 type config struct {
@@ -132,7 +147,7 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cmpapi: create client: %w", err)
 	}
-	return &Client{ClientWithResponses: generated}, nil
+	return &Client{ClientWithResponses: generated, doer: doer}, nil
 }
 
 func validHeader(value string) bool {
@@ -159,6 +174,10 @@ func (d *authenticatedDoer) Do(req *http.Request) (*http.Response, error) {
 	// Generated request editors cannot redirect the API key to another origin.
 	if !sameOrigin(d.base, req.URL) || req.URL.User != nil {
 		return nil, ErrUnsafeRedirect
+	}
+	req = req.Clone(req.Context())
+	if req.Header == nil {
+		req.Header = make(http.Header)
 	}
 	req.Header.Set("X-API-KEY", d.apiKey)
 	req.Header.Set("User-Agent", d.userAgent)
