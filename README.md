@@ -6,7 +6,7 @@ Classmethod Members API (CMAPI v2) の Go クライアントライブラリで�
 Go **1.26 以上**が必要です。公式 SDK ではありません。
 
 - Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
-- `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
+- `X-API-KEY` 認証、接続・レスポンスヘッダ待ちのタイムアウト（ダウンロードを途中で切らない）、`context.Context` 対応
 - JSONレスポンスの型付きデコード、PDF・CSV・ZIPのストリーミング
 - 非2xxレスポンスを `*cmapi.HTTPError` として返却
 - 別オリジンへのリダイレクトを拒否してAPIキーの漏洩を防止
@@ -131,13 +131,21 @@ rawメソッドを使い、呼び出し側で必ず `Body.Close()` を実行し�
 
 ```go
 client, err := cmapi.NewClient(apiKey,
-    cmapi.WithHTTPClient(&http.Client{Timeout: 60 * time.Second}),
+    cmapi.WithTimeout(60*time.Second), // 任意: ボディ読み取りを含む全体の上限
     cmapi.WithUserAgent("my-app/1.0"),
 )
 ```
 
-指定したHTTPクライアントの設定はコピーされ、元の `CheckRedirect` は変更されません。
-Transportは共有されます。カスタムクライアントの `Timeout: 0` はタイムアウトなしです。
+デフォルトでは全体のタイムアウトはありません。大きなPDF・CSV・ZIPの
+ストリーミングダウンロードが途中で切れないようにするためです。代わりに
+接続（10秒）、TLSハンドシェイク（10秒）、レスポンスヘッダ待ち（30秒）を
+制限します。全体の上限が必要な場合は `WithTimeout`（ボディ読み取りも含む）
+か、リクエストごとの `context.Context` で制限してください。
+
+`WithHTTPClient` で指定したHTTPクライアントの設定はコピーされ、元の
+`CheckRedirect` は変更されません。Transportは共有されます。カスタム
+クライアントの `Timeout: 0` はタイムアウトなしです。非ゼロの `Timeout` は
+ダウンロードのボディ読み取りも制限する点に注意してください。
 実際のAPIキーはHTTPSで送信してください。`WithBaseURL` はローカルテスト等に利用できます。
 
 同一オリジンのリダイレクトにはAPIキーを引き継ぎます。別のホスト・ポート・スキームへは
