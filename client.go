@@ -159,8 +159,31 @@ func validHeader(value string) bool {
 	return true
 }
 
+// sameOrigin compares scheme, hostname, and effective port, so an explicit
+// default port (https://host:443) matches the implicit one (https://host)
+// and a trailing-dot hostname matches the bare name.
 func sameOrigin(a, b *url.URL) bool {
-	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
+	return strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(normalizeHostname(a.Hostname()), normalizeHostname(b.Hostname())) &&
+		effectivePort(a) == effectivePort(b)
+}
+
+func normalizeHostname(hostname string) string {
+	return strings.TrimSuffix(hostname, ".")
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	default:
+		return ""
+	}
 }
 
 type authenticatedDoer struct {
