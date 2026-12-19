@@ -138,7 +138,9 @@ client, err := cmapi.NewClient(apiKey,
 
 指定したHTTPクライアントの設定はコピーされ、元の `CheckRedirect` は変更されません。
 Transportは共有されます。カスタムクライアントの `Timeout: 0` はタイムアウトなしです。
-実際のAPIキーはHTTPSで送信してください。`WithBaseURL` はローカルテスト等に利用できます。
+`WithBaseURL` の平文HTTPはループバックホスト（`localhost`、`127.0.0.1`、
+`::1` 等）でのみ許可され、リモートホストへAPIキーを平文送信することは
+できません。リモートではHTTPSを使ってください。
 
 同一オリジンのリダイレクトにはAPIキーを引き継ぎます。別のホスト・ポート・スキームへは
 リダイレクトせず、`errors.Is(err, cmapi.ErrUnsafeRedirect)` で判定できるエラーを返します。

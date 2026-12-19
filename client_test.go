@@ -296,6 +296,8 @@ func TestNewClient_Validation(t *testing.T) {
 		{"nil-http-client", "key", []cmapi.Option{cmapi.WithHTTPClient(nil)}},
 		{"relative-url", "key", []cmapi.Option{cmapi.WithBaseURL("/v2")}},
 		{"wrong-scheme", "key", []cmapi.Option{cmapi.WithBaseURL("ftp://example.com")}},
+		{"http-remote-host", "key", []cmapi.Option{cmapi.WithBaseURL("http://example.com/v2")}},
+		{"http-remote-ip", "key", []cmapi.Option{cmapi.WithBaseURL("http://192.0.2.1/v2")}},
 		{"url-credentials", "key", []cmapi.Option{cmapi.WithBaseURL("https://user:pass@example.com")}},
 		{"url-query", "key", []cmapi.Option{cmapi.WithBaseURL("https://example.com/v2?a=b")}},
 		{"url-fragment", "key", []cmapi.Option{cmapi.WithBaseURL("https://example.com/v2#fragment")}},
@@ -320,5 +322,20 @@ func TestNewClient_Validation(t *testing.T) {
 	}
 	if client.ClientWithResponses == nil {
 		t.Fatal("missing generated client")
+	}
+}
+
+func TestNewClient_LoopbackHTTPBaseURL(t *testing.T) {
+	t.Parallel()
+	for _, baseURL := range []string{
+		"http://localhost:8080/v2",
+		"http://dev.localhost/v2",
+		"http://127.0.0.1:8080/v2",
+		"http://[::1]:8080/v2",
+		"https://example.com/v2",
+	} {
+		if _, err := cmapi.NewClient("key", cmapi.WithBaseURL(baseURL)); err != nil {
+			t.Errorf("%s rejected: %v", baseURL, err)
+		}
 	}
 }
