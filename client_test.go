@@ -301,6 +301,7 @@ func TestNewClient_Validation(t *testing.T) {
 		{"url-fragment", "key", []cmapi.Option{cmapi.WithBaseURL("https://example.com/v2#fragment")}},
 		{"invalid-url", "key", []cmapi.Option{cmapi.WithBaseURL("://bad")}},
 		{"invalid-user-agent", "key", []cmapi.Option{cmapi.WithUserAgent("agent\n")}},
+		{"negative-timeout", "key", []cmapi.Option{cmapi.WithTimeout(-time.Second)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -320,5 +321,49 @@ func TestNewClient_Validation(t *testing.T) {
 	}
 	if client.ClientWithResponses == nil {
 		t.Fatal("missing generated client")
+	}
+}
+
+func TestClient_SlowDownloadBody(t *testing.T) {
+	t.Parallel()
+	// Headers arrive immediately; the body trickles. The default client must
+	// not cut the download off, while WithTimeout bounds the whole request.
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		fmt.Fprint(w, "%PDF-")
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprint(w, "rest")
+	}
+
+	client := testClient(t, handler)
+	raw, err := client.DownloadInvoice(t.Context(), 1, "invoice-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(raw.Body)
+	raw.Body.Close()
+	if err != nil {
+		t.Fatalf("default client cut off slow download: %v", err)
+	}
+	if string(body) != "%PDF-rest" {
+		t.Fatalf("unexpected download: %q", body)
+	}
+
+	limited := testClient(t, handler, cmapi.WithTimeout(50*time.Millisecond))
+	raw, err = limited.DownloadInvoice(t.Context(), 1, "invoice-2")
+	if err != nil {
+		t.Fatal(err) // headers are fast; the limit hits during body read
+	}
+	_, err = io.ReadAll(raw.Body)
+	raw.Body.Close()
+	if err == nil {
+		t.Fatal("WithTimeout did not bound the download body")
 	}
 }
