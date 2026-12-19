@@ -77,8 +77,9 @@ type config struct {
 // Option configures a Client before use.
 type Option func(*config) error
 
-// WithBaseURL overrides the server, preserving its path prefix. HTTP is allowed
-// for local testing; use HTTPS when transmitting real API keys.
+// WithBaseURL overrides the server, preserving its path prefix. Plain HTTP
+// is accepted only for loopback hosts (local testing), so an API key cannot
+// be sent in cleartext to a remote host by mistake; use HTTPS otherwise.
 func WithBaseURL(baseURL string) Option {
 	return func(c *config) error {
 		c.baseURL = baseURL
@@ -160,6 +161,9 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 		base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" || base.Opaque != "" {
 		return nil, errors.New("cmapi: base url must be an absolute http(s) url without credentials, query, or fragment")
 	}
+	if base.Scheme == "http" && !isLoopbackHost(base.Hostname()) {
+		return nil, errors.New("cmapi: plain http base url is only allowed for loopback hosts; use https")
+	}
 	httpClient := *cfg.httpClient
 	if cfg.timeoutSet {
 		httpClient.Timeout = cfg.timeout
@@ -210,6 +214,17 @@ func defaultTransport() *http.Transport {
 	transport.ResponseHeaderTimeout = 30 * time.Second
 	transport.ExpectContinueTimeout = time.Second
 	return transport
+}
+
+// isLoopbackHost reports whether hostname is localhost or a loopback IP,
+// the only hosts a plain-HTTP base URL may target.
+func isLoopbackHost(hostname string) bool {
+	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func validHeader(value string) bool {
