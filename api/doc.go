@@ -1,5 +1,5 @@
 // Package api contains the typed CMAPI regular-user endpoints and models
-// generated from the bundled OpenAPI specification. Prefer cmpapi.NewClient
+// generated from the bundled OpenAPI specification. Prefer cmapi.NewClient
 // for API-key authentication and secure redirect handling.
 //
 // Generated WithResponse methods return non-2xx HTTP responses without a Go

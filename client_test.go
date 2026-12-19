@@ -1,4 +1,4 @@
-package cmpapi_test
+package cmapi_test
 
 import (
 	"context"
@@ -13,16 +13,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/digglife/go-cmapi"
-	"github.com/digglife/go-cmapi/api"
+	"github.com/digglife/cmapi-go"
+	"github.com/digglife/cmapi-go/api"
 )
 
-func testClient(t *testing.T, handler http.HandlerFunc, opts ...cmpapi.Option) *cmpapi.Client {
+func testClient(t *testing.T, handler http.HandlerFunc, opts ...cmapi.Option) *cmapi.Client {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	opts = append([]cmpapi.Option{cmpapi.WithBaseURL(server.URL + "/v2")}, opts...)
-	client, err := cmpapi.NewClient("test-key", opts...)
+	opts = append([]cmapi.Option{cmapi.WithBaseURL(server.URL + "/v2")}, opts...)
+	client, err := cmapi.NewClient("test-key", opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestClient_GetMe(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"userId":"user-123","email":null,"name":"Alice","mfa":false,"accessedAt":null,"authorities":[],"organizations":[]}`)
-	}, cmpapi.WithUserAgent("test-agent"))
+	}, cmapi.WithUserAgent("test-agent"))
 	result, err := client.GetMeWithResponse(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestClient_HTTPError(t *testing.T) {
 				fmt.Fprintf(w, `{"type":"about:blank","title":"Denied","status":%d,"detail":"secret-data"}`, status)
 			})
 			result, err := client.GetMeWithResponse(t.Context())
-			var httpErr *cmpapi.HTTPError
+			var httpErr *cmapi.HTTPError
 			if !errors.As(err, &httpErr) {
 				t.Fatalf("expected HTTPError, got %v", err)
 			}
@@ -145,7 +145,7 @@ func TestClient_ErrorBody(t *testing.T) {
 	}{
 		{"empty", "", false},
 		{"non-json", "<html>error</html>", false},
-		{"oversized", strings.Repeat("x", cmpapi.MaxErrorBodyBytes+10), true},
+		{"oversized", strings.Repeat("x", cmapi.MaxErrorBodyBytes+10), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -155,11 +155,11 @@ func TestClient_ErrorBody(t *testing.T) {
 				fmt.Fprint(w, tt.body)
 			})
 			_, err := client.GetMeWithResponse(t.Context())
-			var httpErr *cmpapi.HTTPError
+			var httpErr *cmapi.HTTPError
 			if !errors.As(err, &httpErr) {
 				t.Fatalf("expected HTTPError: %v", err)
 			}
-			if len(httpErr.Body) != min(len(tt.body), cmpapi.MaxErrorBodyBytes) || httpErr.Truncated != tt.truncated || httpErr.Problem != nil {
+			if len(httpErr.Body) != min(len(tt.body), cmapi.MaxErrorBodyBytes) || httpErr.Truncated != tt.truncated || httpErr.Problem != nil {
 				t.Fatalf("unexpected body capture: %+v", httpErr)
 			}
 		})
@@ -228,9 +228,9 @@ func TestClient_Redirects(t *testing.T) {
 		original := &http.Client{Timeout: time.Second}
 		client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, target.URL, http.StatusFound)
-		}, cmpapi.WithHTTPClient(original))
+		}, cmapi.WithHTTPClient(original))
 		_, err := client.GetMeWithResponse(t.Context())
-		if !errors.Is(err, cmpapi.ErrUnsafeRedirect) {
+		if !errors.Is(err, cmapi.ErrUnsafeRedirect) {
 			t.Fatalf("expected unsafe redirect error: %v", err)
 		}
 		if leaked.Load() {
@@ -247,16 +247,16 @@ func TestClient_Redirects(t *testing.T) {
 			req.URL.Host = "example.invalid"
 			return nil
 		})
-		if !errors.Is(err, cmpapi.ErrUnsafeRedirect) {
+		if !errors.Is(err, cmapi.ErrUnsafeRedirect) {
 			t.Fatalf("expected unsafe redirect error: %v", err)
 		}
 	})
 	t.Run("caller-can-disable", func(t *testing.T) {
 		t.Parallel()
 		original := &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
-		client := testClient(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/v2/target", 308) }, cmpapi.WithHTTPClient(original))
+		client := testClient(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/v2/target", 308) }, cmapi.WithHTTPClient(original))
 		_, err := client.GetMeWithResponse(t.Context())
-		var httpErr *cmpapi.HTTPError
+		var httpErr *cmapi.HTTPError
 		if !errors.As(err, &httpErr) || httpErr.StatusCode != 308 {
 			t.Fatalf("unexpected redirect error: %v", err)
 		}
@@ -284,26 +284,26 @@ func TestNewClient_Validation(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, key string
-		opts      []cmpapi.Option
+		opts      []cmapi.Option
 	}{
 		{"empty-key", "", nil},
 		{"whitespace-key", "  ", nil},
 		{"header-injection", "secret\r\nX-Test: injected", nil},
 		{"control-character", "secret\x00", nil},
-		{"nil-option", "key", []cmpapi.Option{nil}},
-		{"nil-http-client", "key", []cmpapi.Option{cmpapi.WithHTTPClient(nil)}},
-		{"relative-url", "key", []cmpapi.Option{cmpapi.WithBaseURL("/v2")}},
-		{"wrong-scheme", "key", []cmpapi.Option{cmpapi.WithBaseURL("ftp://example.com")}},
-		{"url-credentials", "key", []cmpapi.Option{cmpapi.WithBaseURL("https://user:pass@example.com")}},
-		{"url-query", "key", []cmpapi.Option{cmpapi.WithBaseURL("https://example.com/v2?a=b")}},
-		{"url-fragment", "key", []cmpapi.Option{cmpapi.WithBaseURL("https://example.com/v2#fragment")}},
-		{"invalid-url", "key", []cmpapi.Option{cmpapi.WithBaseURL("://bad")}},
-		{"invalid-user-agent", "key", []cmpapi.Option{cmpapi.WithUserAgent("agent\n")}},
+		{"nil-option", "key", []cmapi.Option{nil}},
+		{"nil-http-client", "key", []cmapi.Option{cmapi.WithHTTPClient(nil)}},
+		{"relative-url", "key", []cmapi.Option{cmapi.WithBaseURL("/v2")}},
+		{"wrong-scheme", "key", []cmapi.Option{cmapi.WithBaseURL("ftp://example.com")}},
+		{"url-credentials", "key", []cmapi.Option{cmapi.WithBaseURL("https://user:pass@example.com")}},
+		{"url-query", "key", []cmapi.Option{cmapi.WithBaseURL("https://example.com/v2?a=b")}},
+		{"url-fragment", "key", []cmapi.Option{cmapi.WithBaseURL("https://example.com/v2#fragment")}},
+		{"invalid-url", "key", []cmapi.Option{cmapi.WithBaseURL("://bad")}},
+		{"invalid-user-agent", "key", []cmapi.Option{cmapi.WithUserAgent("agent\n")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			client, err := cmpapi.NewClient(tt.key, tt.opts...)
+			client, err := cmapi.NewClient(tt.key, tt.opts...)
 			if err == nil || client != nil {
 				t.Fatal("expected validation error")
 			}
@@ -312,7 +312,7 @@ func TestNewClient_Validation(t *testing.T) {
 			}
 		})
 	}
-	client, err := cmpapi.NewClient("key")
+	client, err := cmapi.NewClient("key")
 	if err != nil {
 		t.Fatal(err)
 	}

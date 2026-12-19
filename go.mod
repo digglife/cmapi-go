@@ -1,4 +1,4 @@
-module github.com/digglife/go-cmapi
+module github.com/digglife/cmapi-go
 
 go 1.24.0
 

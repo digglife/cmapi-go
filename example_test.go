@@ -1,4 +1,4 @@
-package cmpapi_test
+package cmapi_test
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/digglife/go-cmapi"
+	"github.com/digglife/cmapi-go"
 )
 
 func ExampleNewClient() {
@@ -17,7 +17,7 @@ func ExampleNewClient() {
 	}))
 	defer server.Close()
 
-	client, err := cmpapi.NewClient("example-api-key", cmpapi.WithBaseURL(server.URL))
+	client, err := cmapi.NewClient("example-api-key", cmapi.WithBaseURL(server.URL))
 	if err != nil {
 		panic(err)
 	}

@@ -1,4 +1,4 @@
-package cmpapi
+package cmapi
 
 import (
 	"encoding/json"
@@ -37,7 +37,7 @@ type ProblemDetail struct {
 }
 
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("cmpapi: http %d %s", e.StatusCode, http.StatusText(e.StatusCode))
+	return fmt.Sprintf("cmapi: http %d %s", e.StatusCode, http.StatusText(e.StatusCode))
 }
 
 // Unwrap exposes an error reading or closing the response body.

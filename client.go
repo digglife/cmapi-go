@@ -1,4 +1,4 @@
-// Package cmpapi provides an API-key authenticated client for the Classmethod
+// Package cmapi provides an API-key authenticated client for the Classmethod
 // Members API (CMAPI). API calls run with the issuing Classmethod ID user's
 // permissions. Swagger UI credentials are not API credentials.
 //
@@ -10,7 +10,7 @@
 //
 // Clients can be shared between goroutines if their exported generated fields,
 // HTTP transport, and request editors are not modified concurrently.
-package cmpapi
+package cmapi
 
 import (
 	"errors"
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/digglife/go-cmapi/api"
+	"github.com/digglife/cmapi-go/api"
 )
 
 // DefaultBaseURL is the production CMAPI v2 endpoint.
@@ -28,7 +28,7 @@ const DefaultBaseURL = "https://api.members.classmethod.net/v2"
 
 // ErrUnsafeRedirect indicates a redirect to another origin. API keys must not
 // be forwarded to other hosts, ports, or schemes.
-var ErrUnsafeRedirect = errors.New("cmpapi: refused cross-origin redirect")
+var ErrUnsafeRedirect = errors.New("cmapi: refused cross-origin redirect")
 
 // Client exposes all generated CMAPI operations with authenticated transport.
 // Treat its embedded generated client configuration as immutable after creation.
@@ -43,10 +43,10 @@ type Client struct {
 // This supports new endpoints before regenerating the typed API client.
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if c == nil || c.doer == nil {
-		return nil, errors.New("cmpapi: client must be constructed with NewClient")
+		return nil, errors.New("cmapi: client must be constructed with NewClient")
 	}
 	if req == nil || req.URL == nil {
-		return nil, errors.New("cmpapi: request and url must not be nil")
+		return nil, errors.New("cmapi: request and url must not be nil")
 	}
 	return c.doer.Do(req)
 }
@@ -76,7 +76,7 @@ func WithBaseURL(baseURL string) Option {
 func WithHTTPClient(client *http.Client) Option {
 	return func(c *config) error {
 		if client == nil {
-			return errors.New("cmpapi: http client must not be nil")
+			return errors.New("cmapi: http client must not be nil")
 		}
 		c.httpClient = client
 		return nil
@@ -87,7 +87,7 @@ func WithHTTPClient(client *http.Client) Option {
 func WithUserAgent(userAgent string) Option {
 	return func(c *config) error {
 		if !validHeader(userAgent) {
-			return errors.New("cmpapi: invalid user agent")
+			return errors.New("cmapi: invalid user agent")
 		}
 		c.userAgent = userAgent
 		return nil
@@ -99,16 +99,16 @@ func WithUserAgent(userAgent string) Option {
 // against the remote service until an operation is called.
 func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if strings.TrimSpace(apiKey) == "" || !validHeader(apiKey) {
-		return nil, errors.New("cmpapi: api key must be nonempty and contain no control characters")
+		return nil, errors.New("cmapi: api key must be nonempty and contain no control characters")
 	}
 	cfg := config{
 		baseURL:    DefaultBaseURL,
 		httpClient: &http.Client{Timeout: 30 * time.Second},
-		userAgent:  "cmpapi-go",
+		userAgent:  "cmapi-go",
 	}
 	for _, opt := range opts {
 		if opt == nil {
-			return nil, errors.New("cmpapi: option must not be nil")
+			return nil, errors.New("cmapi: option must not be nil")
 		}
 		if err := opt(&cfg); err != nil {
 			return nil, err
@@ -118,7 +118,7 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if err != nil || base.Host == "" || base.Hostname() == "" ||
 		(base.Scheme != "https" && base.Scheme != "http") ||
 		base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" || base.Opaque != "" {
-		return nil, errors.New("cmpapi: base url must be an absolute http(s) url without credentials, query, or fragment")
+		return nil, errors.New("cmapi: base url must be an absolute http(s) url without credentials, query, or fragment")
 	}
 	httpClient := *cfg.httpClient
 	originalRedirect := httpClient.CheckRedirect
@@ -131,7 +131,7 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 				return err
 			}
 		} else if len(via) >= 10 {
-			return errors.New("cmpapi: stopped after 10 redirects")
+			return errors.New("cmapi: stopped after 10 redirects")
 		}
 		// Recheck after caller hooks, which may modify the redirect request.
 		if !sameOrigin(base, req.URL) || req.URL.User != nil {
@@ -145,7 +145,7 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	}
 	generated, err := api.NewClientWithResponses(strings.TrimRight(cfg.baseURL, "/"), api.WithHTTPClient(doer))
 	if err != nil {
-		return nil, fmt.Errorf("cmpapi: create client: %w", err)
+		return nil, fmt.Errorf("cmapi: create client: %w", err)
 	}
 	return &Client{ClientWithResponses: generated, doer: doer}, nil
 }
@@ -183,7 +183,7 @@ func (d *authenticatedDoer) Do(req *http.Request) (*http.Response, error) {
 	req.Header.Set("User-Agent", d.userAgent)
 	resp, err := d.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cmpapi: send request: %w", err)
+		return nil, fmt.Errorf("cmapi: send request: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, readHTTPError(resp)

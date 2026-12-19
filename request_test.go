@@ -1,4 +1,4 @@
-package cmpapi_test
+package cmapi_test
 
 import (
 	"errors"
@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/digglife/go-cmapi"
+	"github.com/digglife/cmapi-go"
 )
 
 func TestClient_Do(t *testing.T) {
@@ -21,7 +21,7 @@ func TestClient_Do(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	defer server.Close()
-	client, err := cmpapi.NewClient("test-key", cmpapi.WithBaseURL(server.URL+"/v2"))
+	client, err := cmapi.NewClient("test-key", cmapi.WithBaseURL(server.URL+"/v2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,17 +41,17 @@ func TestClient_Do(t *testing.T) {
 		t.Fatal("caller headers were mutated")
 	}
 	req.URL.Host = "example.invalid"
-	if _, err := client.Do(req); !errors.Is(err, cmpapi.ErrUnsafeRedirect) {
+	if _, err := client.Do(req); !errors.Is(err, cmapi.ErrUnsafeRedirect) {
 		t.Fatalf("unsafe origin accepted: %v", err)
 	}
 	if _, err := client.Do(nil); err == nil {
 		t.Fatal("nil request accepted")
 	}
-	var zero cmpapi.Client
+	var zero cmapi.Client
 	if _, err := zero.Do(req); err == nil {
 		t.Fatal("zero client accepted")
 	}
-	if _, err := (*cmpapi.Client)(nil).Do(req); err == nil {
+	if _, err := (*cmapi.Client)(nil).Do(req); err == nil {
 		t.Fatal("nil client accepted")
 	}
 }

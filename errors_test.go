@@ -1,4 +1,4 @@
-package cmpapi_test
+package cmapi_test
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/digglife/go-cmapi"
+	"github.com/digglife/cmapi-go"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -49,12 +49,12 @@ func TestClient_ErrorClosesBody(t *testing.T) {
 			transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: 403, Header: http.Header{}, Body: body, Request: r}, nil
 			})
-			client, err := cmpapi.NewClient("test-key", cmpapi.WithHTTPClient(&http.Client{Transport: transport}))
+			client, err := cmapi.NewClient("test-key", cmapi.WithHTTPClient(&http.Client{Transport: transport}))
 			if err != nil {
 				t.Fatal(err)
 			}
 			_, err = client.GetMeWithResponse(t.Context())
-			var httpErr *cmpapi.HTTPError
+			var httpErr *cmapi.HTTPError
 			if !errors.As(err, &httpErr) {
 				t.Fatalf("expected HTTPError: %v", err)
 			}
@@ -72,7 +72,7 @@ func TestClient_ProductionURLAndCustomClient(t *testing.T) {
 	t.Parallel()
 	// A custom transport verifies the production URL without a live API call.
 	original := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != cmpapi.DefaultBaseURL+"/me" {
+		if r.URL.String() != cmapi.DefaultBaseURL+"/me" {
 			t.Errorf("unexpected URL: %s", r.URL)
 		}
 		if r.Header.Get("X-API-KEY") != "test-key" {
@@ -80,7 +80,7 @@ func TestClient_ProductionURLAndCustomClient(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"userId":"test"}`)), Request: r}, nil
 	})}
-	client, err := cmpapi.NewClient("test-key", cmpapi.WithHTTPClient(original))
+	client, err := cmapi.NewClient("test-key", cmapi.WithHTTPClient(original))
 	if err != nil {
 		t.Fatal(err)
 	}

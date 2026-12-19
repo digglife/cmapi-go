@@ -1,4 +1,4 @@
-# cmpapi
+# cmapi-go
 
 Classmethod Members API (CMAPI v2) の Go クライアントライブラリです。
 Go **1.24 以上**が必要です。公式 SDK ではありません。
@@ -6,22 +6,22 @@ Go **1.24 以上**が必要です。公式 SDK ではありません。
 - Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
 - `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
 - JSONレスポンスの型付きデコード、PDF・CSV・ZIPのストリーミング
-- 非2xxレスポンスを `*cmpapi.HTTPError` として返却
+- 非2xxレスポンスを `*cmapi.HTTPError` として返却
 - 別オリジンへのリダイレクトを拒否してAPIキーの漏洩を防止
 - 外部API・実際のAPIキーを必要としないテスト
 
 ## インストール
 
-プライベートリポジトリ: <https://github.com/digglife/go-cmapi>
-モジュールパスは `github.com/digglife/go-cmapi`、パッケージ名は `cmpapi` です。
-リポジトリへのアクセス権とGitHubのGit認証を設定した上で実行してください。
+公開リポジトリ: <https://github.com/digglife/cmapi-go>
+モジュールパスは `github.com/digglife/cmapi-go`、パッケージ名は `cmapi` です。
+インストールにGitHubの認証や `GOPRIVATE` の設定は不要です。
 
 ```sh
-GOPRIVATE='github.com/digglife/*' go get github.com/digglife/go-cmapi@main
+go get github.com/digglife/cmapi-go@main
 ```
 
-既存の `GOPRIVATE` がある場合は上書きせず、対象パターンを追加してください。
-認証にはSSHキーやGitHub CLIのGit認証設定などを利用し、トークンをURLに埋め込まないでください。
+旧モジュール `github.com/digglife/go-cmapi` を利用している場合は、インポートパスを
+`github.com/digglife/cmapi-go` に変更し、`cmpapi` の参照を `cmapi` に変更してください。
 
 ## 基本的な使い方
 
@@ -31,11 +31,11 @@ import (
     "fmt"
     "os"
 
-    "github.com/digglife/go-cmapi"
+    "github.com/digglife/cmapi-go"
 )
 
 func run(ctx context.Context) error {
-    client, err := cmpapi.NewClient(os.Getenv("CMAPI_API_KEY"))
+    client, err := cmapi.NewClient(os.Getenv("CMAPI_API_KEY"))
     if err != nil {
         return err
     }
@@ -78,7 +78,7 @@ for _, organization := range response.JSON200.Content {
 fmt.Println(response.JSON200.Page.TotalPages)
 ```
 
-パラメータ・リクエストモデルは `github.com/digglife/go-cmapi/api` からインポートします。
+パラメータ・リクエストモデルは `github.com/digglife/cmapi-go/api` からインポートします。
 `nil` のオプションパラメータは送信されず、サーバーのデフォルトが適用されます。
 ページングは自動実行しません。Swaggerに記載されたページ番号は1から始まります。
 `Page.TotalPages` などを確認して次のページを取得してください。
@@ -86,7 +86,7 @@ fmt.Println(response.JSON200.Page.TotalPages)
 ## エラー処理
 
 ```go
-var apiErr *cmpapi.HTTPError
+var apiErr *cmapi.HTTPError
 if errors.As(err, &apiErr) {
     switch apiErr.StatusCode {
     case http.StatusUnauthorized, http.StatusForbidden:
@@ -128,9 +128,9 @@ rawメソッドを使い、呼び出し側で必ず `Body.Close()` を実行し�
 ## HTTPクライアントの設定
 
 ```go
-client, err := cmpapi.NewClient(apiKey,
-    cmpapi.WithHTTPClient(&http.Client{Timeout: 60 * time.Second}),
-    cmpapi.WithUserAgent("my-app/1.0"),
+client, err := cmapi.NewClient(apiKey,
+    cmapi.WithHTTPClient(&http.Client{Timeout: 60 * time.Second}),
+    cmapi.WithUserAgent("my-app/1.0"),
 )
 ```
 
@@ -139,7 +139,7 @@ Transportは共有されます。カスタムクライアントの `Timeout: 0` 
 実際のAPIキーはHTTPSで送信してください。`WithBaseURL` はローカルテスト等に利用できます。
 
 同一オリジンのリダイレクトにはAPIキーを引き継ぎます。別のホスト・ポート・スキームへは
-リダイレクトせず、`errors.Is(err, cmpapi.ErrUnsafeRedirect)` で判定できるエラーを返します。
+リダイレクトせず、`errors.Is(err, cmapi.ErrUnsafeRedirect)` で判定できるエラーを返します。
 クライアントの生成済みインターフェースやTransport設定は使用開始後に変更しないでください。
 
 ## APIカバレッジ
@@ -149,10 +149,10 @@ Transportは共有されます。カスタムクライアントの `Timeout: 0` 
 admin API は含めていません。仕様上OAuthが必要な操作がある場合、APIキーだけでは
 利用できない可能性があります。ライブラリは権限を追加・変更しません。
 
-生成済みAPIは `go doc github.com/digglife/go-cmapi/api.ClientWithResponsesInterface` で確認できます。
+生成済みAPIは `go doc github.com/digglife/cmapi-go/api.ClientWithResponsesInterface` で確認できます。
 必要なら `...WithBody` メソッドでモデル外のフィールドを送信できます。
 `api.NewClientWithResponses` を直接使う場合は認証・タイムアウト・リダイレクト対策が
-自動設定されず、非2xxもGoエラーにならないため、通常は `cmpapi.NewClient` を使用してください。
+自動設定されず、非2xxもGoエラーにならないため、通常は `cmapi.NewClient` を使用してください。
 
 ## 仕様の更新と再生成
 

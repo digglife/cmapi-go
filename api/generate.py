@@ -43,7 +43,7 @@ if __name__ == "__main__":
     spec["components"]["schemas"]["JsonNode"] = {
         "x-go-type": "json.RawMessage",
     }
-    with tempfile.TemporaryDirectory(prefix="cmpapi-codegen-") as directory:
+    with tempfile.TemporaryDirectory(prefix="cmapi-codegen-") as directory:
         normalized = pathlib.Path(directory) / "openapi.json"
         normalized.write_text(json.dumps(spec))
         subprocess.run(
