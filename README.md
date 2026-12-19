@@ -6,7 +6,7 @@ Classmethod Members API (CMAPI v2) の Go クライアントライブラリで�
 Go **1.26 以上**が必要です。公式 SDK ではありません。
 
 - Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
-- `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
+- `X-API-KEY` 認証、接続・レスポンスヘッダ待ちのタイムアウト（ダウンロードを途中で切らない）、`context.Context` 対応
 - JSONレスポンスの型付きデコード、PDF・CSV・ZIPのストリーミング
 - 非2xxレスポンスを `*cmapi.HTTPError` として返却
 - 別オリジンへのリダイレクトを拒否してAPIキーの漏洩を防止
@@ -44,9 +44,10 @@ func run(ctx context.Context) error {
 
     response, err := client.GetMeWithResponse(ctx)
     if err != nil {
-        return err
+        return err // 非2xxはすべて *cmapi.HTTPError になります（下記）
     }
     if response.JSON200 == nil {
+        // 2xxだが期待したJSONボディでない場合のみここに来ます
         return fmt.Errorf("unexpected CMAPI response: %s", response.Status())
     }
     fmt.Println(response.JSON200.UserId)
@@ -102,7 +103,16 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-非2xxではレスポンスの代わりにエラーが返ります。エラーボディは最大64 KiB
+非2xxではレスポンスの代わりにエラーが返り、結果は `nil` になります。
+これは意図的な設計で、エラー経路を1つに統一しています。そのため生成された
+結果型の `JSON400` や `JSON401` のような型付きエラーフィールドは、この
+パッケージ経由では決して設定されません。ステータスやエラー詳細は
+`HTTPError.StatusCode`、`HTTPError.Problem`、`HTTPError.Body` を参照して
+ください。型付きのエラーペイロードが必要な場合は `Body` を自分で
+アンマーシャルしてください。`err == nil` なのに `JSON200 == nil` になるのは、
+2xxだが期待したJSONボディでない場合だけです。
+
+エラーボディは最大64 KiB
 まで保持し、超過時は `Truncated` が `true` になります。JSON以外のエラーも
 `Body` に保持します。`Error()` はステータスのみを表示しますが、`Body`、
 `Header`、`Problem` には機密情報が含まれる可能性があるためログ出力に注意してください。
@@ -131,20 +141,31 @@ rawメソッドを使い、呼び出し側で必ず `Body.Close()` を実行し�
 
 ```go
 client, err := cmapi.NewClient(apiKey,
-    cmapi.WithHTTPClient(&http.Client{Timeout: 60 * time.Second}),
+    cmapi.WithTimeout(60*time.Second), // 任意: ボディ読み取りを含む全体の上限
     cmapi.WithUserAgent("my-app/1.0"),
 )
 ```
 
-指定したHTTPクライアントの設定はコピーされ、元の `CheckRedirect` は変更されません。
-Transportは共有されます。カスタムクライアントの `Timeout: 0` はタイムアウトなしです。
 `WithBaseURL` の平文HTTPはループバックホスト（`localhost`、`127.0.0.1`、
 `::1` 等）でのみ許可され、リモートホストへAPIキーを平文送信することは
 できません。リモートではHTTPSを使ってください。
 
+デフォルトでは全体のタイムアウトはありません。大きなPDF・CSV・ZIPの
+ストリーミングダウンロードが途中で切れないようにするためです。代わりに
+接続（10秒）、TLSハンドシェイク（10秒）、レスポンスヘッダ待ち（30秒）を
+制限します。全体の上限が必要な場合は `WithTimeout`（ボディ読み取りも含む）
+か、リクエストごとの `context.Context` で制限してください。
+
+`WithHTTPClient` で指定したHTTPクライアントの設定はコピーされ、元の
+`CheckRedirect` は変更されません。Transportは共有されます。カスタム
+クライアントの `Timeout: 0` はタイムアウトなしです。非ゼロの `Timeout` は
+ダウンロードのボディ読み取りも制限する点に注意してください。
+実際のAPIキーはHTTPSで送信してください。`WithBaseURL` はローカルテスト等に利用できます。
+
 同一オリジンのリダイレクトにはAPIキーを引き継ぎます。別のホスト・ポート・スキームへは
 リダイレクトせず、`errors.Is(err, cmapi.ErrUnsafeRedirect)` で判定できるエラーを返します。
-クライアントの生成済みインターフェースやTransport設定は使用開始後に変更しないでください。
+生成済みクライアントの内部設定（サーバーURL、Transport、リクエスト
+エディタ）は `Client` からは公開されていないため、作成後に変更できません。
 
 ## APIカバレッジ
 
@@ -187,3 +208,7 @@ GitHub ActionsはコミットSHAで固定し、DependabotがGo依存とActions�
 CMAPIは後方互換性のない変更・廃止があり、個別の変更通知はありません。
 同梱仕様はスナップショットであり、常に最新とは限りません。変更後は仕様を更新し、
 差分・互換性を確認してください。提供元は利用方法・実装レビュー等のサポートを提供しません。
+
+## ライセンス
+
+[MIT License](LICENSE) です。

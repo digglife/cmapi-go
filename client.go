@@ -2,14 +2,25 @@
 // Members API (CMAPI). API calls run with the issuing Classmethod ID user's
 // permissions. Swagger UI credentials are not API credentials.
 //
-// Client embeds api.ClientWithResponses, providing every regular-user operation
-// from the bundled specification. Use WithResponse methods for typed JSON, or
+// Client embeds the generated operation interfaces, providing every
+// regular-user operation from the bundled specification. Use WithResponse
+// methods for typed JSON, or
 // raw methods for streaming downloads. Raw response bodies must be closed by
-// the caller. Non-2xx responses become *HTTPError. Requests are never retried
-// automatically, including writes, and pagination remains caller-controlled.
+// the caller. Requests are never retried automatically, including writes, and
+// pagination remains caller-controlled.
 //
-// Clients can be shared between goroutines if their exported generated fields,
-// HTTP transport, and request editors are not modified concurrently.
+// Error model: every non-2xx response is converted to a *HTTPError and the
+// operation returns a nil result. This is deliberate, so callers have exactly
+// one error path; it also means the generated results' typed error fields
+// (JSON400, JSON401, and so on) are never populated through this package.
+// Inspect HTTPError.StatusCode, HTTPError.Problem, and HTTPError.Body
+// instead, unmarshalling Body if a typed error payload is needed. A nil
+// JSON200 with a nil error therefore means only a 2xx response without a
+// JSON body of the expected shape.
+//
+// Clients can be shared between goroutines. The generated client's mutable
+// internals (server, transport, request editors) are not exposed, so the
+// authenticated transport cannot be reconfigured after creation.
 package cmapi
 
 import (
@@ -32,9 +43,12 @@ const DefaultBaseURL = "https://api.members.classmethod.net/v2"
 var ErrUnsafeRedirect = errors.New("cmapi: refused cross-origin redirect")
 
 // Client exposes all generated CMAPI operations with authenticated transport.
-// Treat its embedded generated client configuration as immutable after creation.
+// Only the operation interfaces are embedded, not the generated struct, so
+// its mutable configuration (server URL, HTTP doer, request editors) cannot
+// be reached or changed through a Client.
 type Client struct {
-	*api.ClientWithResponses
+	api.ClientInterface
+	api.ClientWithResponsesInterface
 	doer *authenticatedDoer
 }
 
@@ -56,6 +70,8 @@ type config struct {
 	baseURL    string
 	httpClient *http.Client
 	userAgent  string
+	timeout    time.Duration
+	timeoutSet bool
 }
 
 // Option configures a Client before use.
@@ -71,10 +87,29 @@ func WithBaseURL(baseURL string) Option {
 	}
 }
 
+// WithTimeout sets a total time limit for each request, including reading
+// the response body. It takes precedence over a Timeout configured on a
+// client supplied with WithHTTPClient. Zero means no total limit. By default
+// there is no total limit, so large streaming downloads are not cut off;
+// connection setup and waiting for response headers are still bounded (see
+// NewClient), and the request context bounds the rest.
+func WithTimeout(timeout time.Duration) Option {
+	return func(c *config) error {
+		if timeout < 0 {
+			return errors.New("cmapi: timeout must not be negative")
+		}
+		c.timeout = timeout
+		c.timeoutSet = true
+		return nil
+	}
+}
+
 // WithHTTPClient supplies a custom client. Its configuration is copied so that
 // secure redirect handling does not mutate the supplied client. Its Transport
 // remains shared; configure it before creating clients. A zero Timeout on a
 // supplied client means no timeout; use request contexts to bound such requests.
+// Note that a nonzero Timeout also bounds streaming download bodies; prefer
+// WithTimeout or per-request contexts when downloads must not be cut off.
 func WithHTTPClient(client *http.Client) Option {
 	return func(c *config) error {
 		if client == nil {
@@ -97,15 +132,19 @@ func WithUserAgent(userAgent string) Option {
 }
 
 // NewClient constructs a client using an API key issued for a Classmethod ID.
-// By default requests time out after 30 seconds. The API key is not validated
-// against the remote service until an operation is called.
+// By default there is no total request timeout, so streaming downloads of
+// PDFs, CSVs, and ZIPs are not cut off mid-body; instead the default
+// transport bounds connection setup (10s dial, 10s TLS handshake) and
+// waiting for response headers (30s). Bound the total time per request with
+// its context, or for all requests with WithTimeout. The API key is not
+// validated against the remote service until an operation is called.
 func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if strings.TrimSpace(apiKey) == "" || !validHeader(apiKey) {
 		return nil, errors.New("cmapi: api key must be nonempty and contain no control characters")
 	}
 	cfg := config{
 		baseURL:    DefaultBaseURL,
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		httpClient: &http.Client{Transport: defaultTransport()},
 		userAgent:  "cmapi-go",
 	}
 	for _, opt := range opts {
@@ -126,6 +165,9 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 		return nil, errors.New("cmapi: plain http base url is only allowed for loopback hosts; use https")
 	}
 	httpClient := *cfg.httpClient
+	if cfg.timeoutSet {
+		httpClient.Timeout = cfg.timeout
+	}
 	originalRedirect := httpClient.CheckRedirect
 	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if !sameOrigin(base, req.URL) || req.URL.User != nil {
@@ -152,7 +194,26 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cmapi: create client: %w", err)
 	}
-	return &Client{ClientWithResponses: generated, doer: doer}, nil
+	return &Client{
+		ClientInterface:              generated,
+		ClientWithResponsesInterface: generated,
+		doer:                         doer,
+	}, nil
+}
+
+// defaultTransport bounds connection setup and header waits without imposing
+// a total deadline, so long streaming downloads can complete. The request
+// context (or WithTimeout) bounds total time.
+func defaultTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	transport.ExpectContinueTimeout = time.Second
+	return transport
 }
 
 // isLoopbackHost reports whether hostname is localhost or a loopback IP,
