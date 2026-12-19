@@ -3,7 +3,7 @@
 [![CI](https://github.com/digglife/cmapi-go/actions/workflows/ci.yml/badge.svg)](https://github.com/digglife/cmapi-go/actions/workflows/ci.yml)
 
 Classmethod Members API (CMAPI v2) の Go クライアントライブラリです。
-Go **1.26 以上**が必要です。公式 SDK ではありません。
+Go **1.24 以上**が必要です。公式 SDK ではありません。
 
 - Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
 - `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
@@ -175,7 +175,7 @@ OpenAPI 3.0表現へ正規化し、任意JSONを表す `JsonNode` を `json.RawM
 ## GitHub Actions
 
 push（`main`）、Pull Request、手動実行、週次スケジュールでCIを実行します。
-Go 1.26.0（最低対応バージョン）と最新のGo 1.27.xでビルド・race test・
+Go 1.24.0（最低対応バージョン）と最新のGo 1.27.xでビルド・race test・
 シャッフル実行・モジュール整合性を検証し、カバレッジを14日間保存します。
 最新のGo 1.27.xで `go vet`、golangci-lint、再生成差分、govulncheckも確認します。
 脆弱性検査には最低バージョンではなく最新パッチを使用します。

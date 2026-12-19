@@ -1,6 +1,6 @@
 module github.com/digglife/cmapi-go
 
-go 1.26.0
+go 1.24.0
 
 require github.com/oapi-codegen/runtime v1.1.2
 
