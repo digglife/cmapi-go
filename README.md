@@ -44,9 +44,10 @@ func run(ctx context.Context) error {
 
     response, err := client.GetMeWithResponse(ctx)
     if err != nil {
-        return err
+        return err // 非2xxはすべて *cmapi.HTTPError になります（下記）
     }
     if response.JSON200 == nil {
+        // 2xxだが期待したJSONボディでない場合のみここに来ます
         return fmt.Errorf("unexpected CMAPI response: %s", response.Status())
     }
     fmt.Println(response.JSON200.UserId)
@@ -102,7 +103,16 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-非2xxではレスポンスの代わりにエラーが返ります。エラーボディは最大64 KiB
+非2xxではレスポンスの代わりにエラーが返り、結果は `nil` になります。
+これは意図的な設計で、エラー経路を1つに統一しています。そのため生成された
+結果型の `JSON400` や `JSON401` のような型付きエラーフィールドは、この
+パッケージ経由では決して設定されません。ステータスやエラー詳細は
+`HTTPError.StatusCode`、`HTTPError.Problem`、`HTTPError.Body` を参照して
+ください。型付きのエラーペイロードが必要な場合は `Body` を自分で
+アンマーシャルしてください。`err == nil` なのに `JSON200 == nil` になるのは、
+2xxだが期待したJSONボディでない場合だけです。
+
+エラーボディは最大64 KiB
 まで保持し、超過時は `Truncated` が `true` になります。JSON以外のエラーも
 `Body` に保持します。`Error()` はステータスのみを表示しますが、`Body`、
 `Header`、`Problem` には機密情報が含まれる可能性があるためログ出力に注意してください。
