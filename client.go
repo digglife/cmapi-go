@@ -5,8 +5,17 @@
 // Client embeds api.ClientWithResponses, providing every regular-user operation
 // from the bundled specification. Use WithResponse methods for typed JSON, or
 // raw methods for streaming downloads. Raw response bodies must be closed by
-// the caller. Non-2xx responses become *HTTPError. Requests are never retried
-// automatically, including writes, and pagination remains caller-controlled.
+// the caller. Requests are never retried automatically, including writes, and
+// pagination remains caller-controlled.
+//
+// Error model: every non-2xx response is converted to a *HTTPError and the
+// operation returns a nil result. This is deliberate, so callers have exactly
+// one error path; it also means the generated results' typed error fields
+// (JSON400, JSON401, and so on) are never populated through this package.
+// Inspect HTTPError.StatusCode, HTTPError.Problem, and HTTPError.Body
+// instead, unmarshalling Body if a typed error payload is needed. A nil
+// JSON200 with a nil error therefore means only a 2xx response without a
+// JSON body of the expected shape.
 //
 // Clients can be shared between goroutines if their exported generated fields,
 // HTTP transport, and request editors are not modified concurrently.
