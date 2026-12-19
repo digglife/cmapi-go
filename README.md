@@ -19,7 +19,7 @@ Go **1.26 以上**が必要です。公式 SDK ではありません。
 インストールにGitHubの認証や `GOPRIVATE` の設定は不要です。
 
 ```sh
-go get github.com/digglife/cmapi-go@main
+go get github.com/digglife/cmapi-go@latest
 ```
 
 旧モジュール `github.com/digglife/go-cmapi` を利用している場合は、インポートパスを
