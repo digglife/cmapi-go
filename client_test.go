@@ -318,7 +318,7 @@ func TestNewClient_Validation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if client.ClientWithResponses == nil {
+	if client.ClientInterface == nil || client.ClientWithResponsesInterface == nil {
 		t.Fatal("missing generated client")
 	}
 }

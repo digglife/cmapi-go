@@ -2,14 +2,16 @@
 // Members API (CMAPI). API calls run with the issuing Classmethod ID user's
 // permissions. Swagger UI credentials are not API credentials.
 //
-// Client embeds api.ClientWithResponses, providing every regular-user operation
-// from the bundled specification. Use WithResponse methods for typed JSON, or
+// Client embeds the generated operation interfaces, providing every
+// regular-user operation from the bundled specification. Use WithResponse
+// methods for typed JSON, or
 // raw methods for streaming downloads. Raw response bodies must be closed by
 // the caller. Non-2xx responses become *HTTPError. Requests are never retried
 // automatically, including writes, and pagination remains caller-controlled.
 //
-// Clients can be shared between goroutines if their exported generated fields,
-// HTTP transport, and request editors are not modified concurrently.
+// Clients can be shared between goroutines. The generated client's mutable
+// internals (server, transport, request editors) are not exposed, so the
+// authenticated transport cannot be reconfigured after creation.
 package cmapi
 
 import (
@@ -31,9 +33,12 @@ const DefaultBaseURL = "https://api.members.classmethod.net/v2"
 var ErrUnsafeRedirect = errors.New("cmapi: refused cross-origin redirect")
 
 // Client exposes all generated CMAPI operations with authenticated transport.
-// Treat its embedded generated client configuration as immutable after creation.
+// Only the operation interfaces are embedded, not the generated struct, so
+// its mutable configuration (server URL, HTTP doer, request editors) cannot
+// be reached or changed through a Client.
 type Client struct {
-	*api.ClientWithResponses
+	api.ClientInterface
+	api.ClientWithResponsesInterface
 	doer *authenticatedDoer
 }
 
@@ -147,7 +152,11 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cmapi: create client: %w", err)
 	}
-	return &Client{ClientWithResponses: generated, doer: doer}, nil
+	return &Client{
+		ClientInterface:              generated,
+		ClientWithResponsesInterface: generated,
+		doer:                         doer,
+	}, nil
 }
 
 func validHeader(value string) bool {
