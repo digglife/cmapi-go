@@ -1,7 +1,7 @@
 # cmapi-go
 
 Classmethod Members API (CMAPI v2) の Go クライアントライブラリです。
-Go **1.24 以上**が必要です。公式 SDK ではありません。
+Go **1.26 以上**が必要です。公式 SDK ではありません。
 
 - Swagger から生成した **regular API 全188操作**とモデル (`api` パッケージ)
 - `X-API-KEY` 認証、デフォルト30秒タイムアウト、`context.Context` 対応
