@@ -254,7 +254,7 @@ func TestClient_Redirects(t *testing.T) {
 	t.Run("caller-can-disable", func(t *testing.T) {
 		t.Parallel()
 		original := &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
-		client := testClient(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/v2/target", 308) }, cmapi.WithHTTPClient(original))
+		client := testClient(t, func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/v2/target", http.StatusPermanentRedirect) }, cmapi.WithHTTPClient(original))
 		_, err := client.GetMeWithResponse(t.Context())
 		var httpErr *cmapi.HTTPError
 		if !errors.As(err, &httpErr) || httpErr.StatusCode != 308 {
